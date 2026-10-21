@@ -5,6 +5,43 @@ Hydra configuration, DVC data versioning, MLflow experiment tracking, Optuna hyp
 
 Applied Computer Science, Data & AI 6 · MLOps portfolio exercise. Based on the course's `flower_data.py` and `flower_model.py`.
 
+**Live app:** http://flower-classifier-fd.germanywestcentral.azurecontainer.io:8000 · **Image:** [`fdrakalski/flower-classifier`](https://hub.docker.com/r/fdrakalski/flower-classifier) on Docker Hub
+
+## Results
+
+Test set: 15% of the original photos, never augmented and never used for any choice during training or tuning.
+
+| Metric | Test |
+|---|---|
+| Accuracy | **0.891** |
+| Macro F1 | 0.890 |
+| Macro precision / recall | 0.890 / 0.891 |
+| Top-2 accuracy | 0.951 |
+
+Hyperparameters from 30 Optuna trials on the validation set (`conf/model/tuned.yaml`). `dvc metrics show` prints these numbers; the confusion matrix, per-class F1 and training curves are in MLflow and `models/plots`.
+
+## Changes compared to the starter code
+
+| Starter code | Problem | Fix |
+|---|---|---|
+| augment everything, then split 80/20 | augmented copies of one photo end up in train and validation (data leak); no test set | split the originals first (70/15/15, stratified), augment only train |
+| `cv2.imread` at prediction time | OpenCV reads BGR, the model was trained on RGB | decode uploads as RGB exactly like training; tested pixel for pixel |
+| no MobileNetV2 preprocessing | the backbone expects values in [-1, 1] | `Rescaling` layer inside the saved model |
+| training originals centre-cropped, other images resized | different preprocessing for train vs. validation/test/uploads | every original is resized the same way |
+| fixed hyperparameters | no tuning | Optuna search on the validation set, tracked in MLflow |
+
+## Where each requirement is covered
+
+| Requirement | Where |
+|---|---|
+| Augmentation + DVC | `data.py`, `dvc.yaml` (5 stages), Azure Blob remote |
+| Model + tuning | `model.py`, `tune.py` (Optuna TPE + pruning), `train.py` (test evaluation, quality gate), `evaluate.py` |
+| Hydra | `conf/` — every path and parameter, overridable from the command line |
+| MLflow | `train.py`, `tune.py`, `tracking.py` — local server, metrics, plots, model registry |
+| Git, structure, docs | venv + `requirements*.txt`, `pyproject.toml`, docstrings (checked by ruff), this README, history of small commits |
+| CI/CD | `.github/workflows/` — lint, tests (≥ 75% coverage), image build + smoke test + push, deploy with rollback, model report, Dependabot |
+| FastAPI web app | `flower_web.py`, `predict.py`, `static/index.html`; deployed on Azure |
+
 ## Project structure
 
 ```
@@ -150,15 +187,15 @@ curl -F "file=@rose.jpg;type=image/jpeg" http://127.0.0.1:8000/api/v1/predict
 The image contains only the web app, its dependencies (`requirements-web.txt`, with `tensorflow-cpu`) and the trained model from `models/`, so run `dvc repro` or `dvc pull` before building.
 
 ```powershell
-docker build -t <dockerhub-user>/flower-classifier:latest --build-arg MODEL_VERSION=$(git rev-parse --short HEAD) .
-docker run --rm -p 8000:8000 <dockerhub-user>/flower-classifier:latest
+docker build -t fdrakalski/flower-classifier:latest --build-arg MODEL_VERSION=$(git rev-parse --short HEAD) .
+docker run --rm -p 8000:8000 fdrakalski/flower-classifier:latest
 ```
 
-Open http://localhost:8000. Pushing to Docker Hub:
+Open http://localhost:8000. Pushing to Docker Hub by hand (normally CI does this):
 
 ```powershell
 docker login
-docker push <dockerhub-user>/flower-classifier:latest
+docker push fdrakalski/flower-classifier:latest
 ```
 
 - **Multi-stage build.** Dependencies are installed in a build stage; the final image only gets the finished virtual environment, the code, the web config and the model. The dependency layer is cached, so a code-only change rebuilds in seconds.
