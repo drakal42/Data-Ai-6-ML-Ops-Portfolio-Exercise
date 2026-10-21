@@ -80,6 +80,10 @@ jobs:
         env:
           AZURE_STORAGE_SAS_TOKEN: ${{ secrets.AZURE_STORAGE_SAS_TOKEN }}
         run: |
+          if [ -z "$AZURE_STORAGE_SAS_TOKEN" ]; then
+            echo "::error::Repository secret AZURE_STORAGE_SAS_TOKEN is missing or empty"
+            exit 1
+          fi
           pip install dvc==3.67.1 dvc-azure==3.1.1
           dvc remote modify --local azure sas_token "$AZURE_STORAGE_SAS_TOKEN"
           dvc pull models/flower_model.keras models/class_names.json
@@ -127,6 +131,15 @@ jobs:
       - name: Container logs
         if: always()
         run: docker logs app || true
+
+      - name: Check Docker Hub secret
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "::error::Repository secret DOCKERHUB_TOKEN is missing or empty"
+            exit 1
+          fi
 
       - uses: docker/login-action@v4
         with:
