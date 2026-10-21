@@ -16,7 +16,8 @@ flower-mlops/
 │   ├── model/               # head hyperparameters (head.yaml = defaults, tuned.yaml = Optuna's best)
 │   ├── train/               # epochs, early stopping, quality gate, output paths
 │   ├── tune/optuna.yaml     # number of trials, pruner, search space
-│   └── mlflow/local.yaml    # tracking server, experiment, registered model name
+│   ├── mlflow/local.yaml    # tracking server, experiment, registered model name
+│   └── web/default.yaml     # web app: model paths, upload limit (overridable with env vars)
 ├── src/flower_classifier/
 │   ├── data.py              # download, leak-free split, augmentation
 │   ├── prepare.py           # entry point for the data stages
@@ -25,11 +26,15 @@ flower-mlops/
 │   ├── tune.py              # Optuna study (each trial = nested MLflow run)
 │   ├── train.py             # DVC stage: final training, test evaluation, MLflow logging
 │   ├── evaluate.py          # metrics, confusion matrix, training curves
-│   └── tracking.py          # MLflow setup, git commit + data version tags
+│   ├── tracking.py          # MLflow setup, git commit + data version tags
+│   ├── predict.py           # loads the model, preprocesses uploads exactly like training
+│   ├── flower_web.py        # FastAPI app
+│   └── static/index.html    # upload page
 ├── tests/                   # pytest
 ├── dvc.yaml                 # data pipeline
 ├── pyproject.toml           # project metadata + tool settings
-└── requirements.txt
+├── requirements.txt         # everything (training, tooling, tests)
+└── requirements-web.txt     # only what the web app needs (Docker image)
 ```
 
 ## Setup
@@ -95,6 +100,35 @@ dvc metrics show                       # test accuracy, macro F1, ...
 
 Every run is tagged with the Git commit and the DVC hashes of the data it used, so each result can be traced back to its exact code and data. The tracking URI can be changed with the `MLFLOW_TRACKING_URI` environment variable.
 
+## Web app (FastAPI)
+
+After `dvc repro` (or `dvc pull`) the model is in `models/`. Start the app from the project folder:
+
+```bash
+python -m flower_classifier.flower_web
+```
+
+Open http://127.0.0.1:8000, choose or drop a photo and click **Predict**. The interactive API documentation is at http://127.0.0.1:8000/docs.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /` | upload page |
+| `POST /api/v1/predict` | form field `file` (an image) → predicted label, top-3 probabilities, model version, latency |
+| `GET /api/v1/model` | the model being served: version, classes, input size, test metrics |
+| `GET /health` | health check for Docker and Azure |
+
+```bash
+curl -F "file=@rose.jpg;type=image/jpeg" http://127.0.0.1:8000/api/v1/predict
+```
+
+**Design choices**
+
+- **Same preprocessing as training.** `predict.py` decodes uploads as RGB with TensorFlow and resizes them (bilinear) exactly like the validation/test photos were loaded during training; a test checks this pixel for pixel. The starter code used OpenCV, which reads BGR, so colours were swapped at prediction time.
+- **Model swaps without code changes.** Model, class names, version and limits come from `conf/web/default.yaml` and can be overridden with environment variables (`MODEL_PATH`, `CLASS_NAMES_PATH`, `METRICS_PATH`, `MODEL_VERSION`, `PORT`, `MAX_UPLOAD_MB`). The input size is read from the model itself, and `create_app` accepts any predictor factory (e.g. one that loads from the MLflow registry).
+- **Reliable deployments.** The model is loaded once at startup; if it is missing or does not match the class names, the app refuses to start instead of failing on the first request. `/health` is used by the container health check, and every prediction reports the model version.
+- **Versioned API** (`/api/v1/...`), so a future incompatible API can live next to the current one.
+- **Input validation.** Non-images → 415, unreadable images → 400, uploads above 10 MB → 413.
+
 ## Tests
 
 ```bash
@@ -102,4 +136,4 @@ pytest               # tests + coverage report
 ruff check .         # PEP 8, import order, docstrings
 ```
 
-The tests build a tiny synthetic dataset, so they need no download, no ImageNet weights and no MLflow server (they use a temporary sqlite store). They run the whole pipeline end to end: split, augment, features, tuning, training, model registration and the quality gate.
+The tests build a tiny synthetic dataset, so they need no download, no ImageNet weights and no MLflow server (they use a temporary sqlite store). They run the whole pipeline end to end: split, augment, features, tuning, training, model registration and the quality gate. The web tests use a tiny model with the same interface as the real one.

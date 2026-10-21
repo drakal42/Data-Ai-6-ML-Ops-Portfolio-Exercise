@@ -1,5 +1,5 @@
 # Training, tracking and development environment (Python 3.11-3.13).
-# The Docker image uses the smaller requirements-web.txt (added in the web-app step).
+# The Docker image only needs the web app: see requirements-web.txt.
 
 # Model + data
 tensorflow==2.21.0            # on native Windows TensorFlow runs on the CPU
@@ -15,7 +15,13 @@ dvc==3.67.1
 mlflow==3.17.2
 optuna==5.0.0
 
+# Web app
+fastapi==0.156.8
+uvicorn[standard]==0.54.0
+python-multipart==0.0.32      # needed by FastAPI for file uploads
+
 # Development
 pytest==9.1.1
 pytest-cov==7.1.0
+httpx==0.28.1                 # FastAPI's TestClient
 ruff==0.17.1

@@ -1,0 +1,13 @@
+# FastAPI web app (python -m flower_classifier.flower_web).
+# Every value can be overridden with an environment variable, so a container or cloud
+# deployment can point at another model without rebuilding code: e.g. MODEL_PATH=/models/v2.keras
+
+model_path: ${oc.env:MODEL_PATH,models/flower_model.keras}          # written by the train stage
+class_names_path: ${oc.env:CLASS_NAMES_PATH,models/class_names.json}
+metrics_path: ${oc.env:METRICS_PATH,models/metrics.json}            # optional, shown by /api/v1/model
+model_version: ${oc.env:MODEL_VERSION,local}                        # e.g. the git commit, set at docker build
+
+host: ${oc.env:HOST,127.0.0.1}
+port: ${oc.env:PORT,8000}
+max_upload_mb: ${oc.env:MAX_UPLOAD_MB,10}
+top_k: 3                                                            # number of classes returned per prediction
