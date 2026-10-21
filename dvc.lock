@@ -1,0 +1,76 @@
+schema: '2.0'
+stages:
+  download:
+    cmd: python -m flower_classifier.prepare stage=download
+    params:
+      conf/data/flowers.yaml:
+        url: 
+          https://storage.googleapis.com/download.tensorflow.org/example_images/flower_photos.tgz
+    outs:
+    - path: data/raw/flower_photos
+      hash: md5
+      md5: 55cc0c7798445a0127aa208920a762bc.dir
+      size: 232870184
+      nfiles: 3671
+  split:
+    cmd: python -m flower_classifier.prepare stage=split
+    deps:
+    - path: data/raw/flower_photos
+      hash: md5
+      md5: 55cc0c7798445a0127aa208920a762bc.dir
+      size: 232870184
+      nfiles: 3671
+    - path: src/flower_classifier/data.py
+      hash: md5
+      md5: a52b14183025347d1d7fa6b168ea2537
+      size: 8961
+    params:
+      conf/config.yaml:
+        seed: 42
+      conf/data/flowers.yaml:
+        image_extensions:
+        - .jpg
+        - .jpeg
+        - .png
+        split:
+          val_fraction: 0.15
+          test_fraction: 0.15
+    outs:
+    - path: data/split
+      hash: md5
+      md5: 2dccb4c7e1637f4ff81277ff46814edf.dir
+      size: 232452135
+      nfiles: 3670
+  augment:
+    cmd: python -m flower_classifier.prepare stage=augment
+    deps:
+    - path: data/split/train
+      hash: md5
+      md5: 799bd6f69edca422ad9ca2d120156201.dir
+      size: 161618104
+      nfiles: 2568
+    - path: src/flower_classifier/data.py
+      hash: md5
+      md5: a52b14183025347d1d7fa6b168ea2537
+      size: 8961
+    params:
+      conf/config.yaml:
+        seed: 42
+      conf/data/flowers.yaml:
+        augmentation:
+          copies_per_image: 3
+          rotation: 0.1
+          zoom: 0.15
+          horizontal_flip: true
+          brightness: 0.15
+          contrast: 0.15
+        image_size:
+        - 180
+        - 180
+        load_margin: 20
+    outs:
+    - path: data/train_augmented
+      hash: md5
+      md5: 83ce16404d00c40035684a8e78db2c3b.dir
+      size: 174843133
+      nfiles: 10272

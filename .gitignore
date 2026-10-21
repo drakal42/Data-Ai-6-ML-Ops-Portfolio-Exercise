@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Tests / tools
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+
+# Hydra + MLflow run output (tracked in MLflow, not in Git)
+outputs/
+multirun/
+mlruns/
+mlartifacts/
+mlflow.db
+
+# Data and models are versioned by DVC, not by Git (DVC adds its own entries too)
+/data/raw
+/data/split
+/data/train_augmented
+/models
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

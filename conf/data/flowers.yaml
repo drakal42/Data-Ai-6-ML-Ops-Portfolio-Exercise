@@ -1,0 +1,25 @@
+# Dataset: download, split and offline augmentation.
+url: https://storage.googleapis.com/download.tensorflow.org/example_images/flower_photos.tgz
+
+raw_dir: data/raw/flower_photos        # original photos, one subfolder per class
+split_dir: data/split                  # originals split into train/ val/ test/
+augmented_dir: data/train_augmented    # training set + augmented copies (only the train split!)
+
+image_extensions: [".jpg", ".jpeg", ".png"]
+
+# Stratified split of the ORIGINAL photos, before any augmentation,
+# so no augmented copy of a validation/test photo can leak into training.
+split:
+  val_fraction: 0.15
+  test_fraction: 0.15
+
+image_size: [180, 180]     # height, width fed to the model
+load_margin: 20            # augmented copies are resized to size + margin, then randomly cropped
+
+augmentation:
+  copies_per_image: 3      # augmented copies per training photo (the original is kept as well)
+  rotation: 0.1            # fraction of a full turn: 0.1 = up to +-36 degrees
+  zoom: 0.15
+  horizontal_flip: true    # a flower photographed mirrored is still the same flower
+  brightness: 0.15         # mild light changes only: colour is a key feature of a flower,
+  contrast: 0.15           # so no hue shifts

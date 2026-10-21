@@ -1,0 +1,38 @@
+# Data pipeline: `dvc repro` reruns only the stages whose code, data or parameters changed.
+stages:
+  download:
+    cmd: python -m flower_classifier.prepare stage=download
+    params:
+      - conf/data/flowers.yaml:
+          - url
+    outs:
+      - data/raw/flower_photos
+
+  split:
+    cmd: python -m flower_classifier.prepare stage=split
+    deps:
+      - data/raw/flower_photos
+      - src/flower_classifier/data.py
+    params:
+      - conf/config.yaml:
+          - seed
+      - conf/data/flowers.yaml:
+          - split
+          - image_extensions
+    outs:
+      - data/split
+
+  augment:
+    cmd: python -m flower_classifier.prepare stage=augment
+    deps:
+      - data/split/train
+      - src/flower_classifier/data.py
+    params:
+      - conf/config.yaml:
+          - seed
+      - conf/data/flowers.yaml:
+          - image_size
+          - load_margin
+          - augmentation
+    outs:
+      - data/train_augmented

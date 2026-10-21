@@ -1,0 +1,12 @@
+# Main Hydra configuration. Every path and parameter lives in conf/, nothing is hard-coded.
+# Override on the command line, e.g.:  python -m flower_classifier.prepare data.augmentation.copies_per_image=2
+defaults:
+  - data: flowers
+  - _self_
+
+seed: 42
+stage: split            # data stage for flower_classifier.prepare: download | split | augment
+
+hydra:
+  job:
+    chdir: false          # keep the project root as working directory, so relative paths work
