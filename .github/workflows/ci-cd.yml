@@ -1,9 +1,10 @@
 # CI/CD: lint and test every push and pull request; on main, also build, smoke-test and push
-# the Docker image to Docker Hub.
+# the Docker image to Docker Hub, then deploy it to Azure Container Instances.
 #
 # Needed in GitHub (Settings > Secrets and variables > Actions):
 #   secret DOCKERHUB_TOKEN          Docker Hub access token (Read & Write)
 #   secret AZURE_STORAGE_SAS_TOKEN  read/list SAS token for the DVC container in Azure Blob Storage
+#   secret AZURE_CREDENTIALS        JSON of `az ad sp create-for-rbac ... --json-auth`, scoped to the resource group
 
 name: CI/CD
 
@@ -155,3 +156,68 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: MODEL_VERSION=${{ github.sha }}
           cache-from: type=gha
+
+  deploy:
+    name: Deploy to Azure Container Instances
+    needs: docker
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ env.APP_URL }}
+    env:
+      RESOURCE_GROUP: flower-mlops-rg
+      CONTAINER: flower-classifier
+      APP_URL: http://flower-classifier-fd.germanywestcentral.azurecontainer.io:8000
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check Azure secret
+        env:
+          AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS }}
+        run: |
+          if [ -z "$AZURE_CREDENTIALS" ]; then
+            echo "::error::Repository secret AZURE_CREDENTIALS is missing or empty"
+            exit 1
+          fi
+
+      - uses: azure/login@v3
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Remember the running image (for rollback)
+        id: previous
+        run: |
+          image=$(az container show -g "$RESOURCE_GROUP" -n "$CONTAINER" \
+                  --query "containers[0].image" -o tsv 2>/dev/null || true)
+          echo "Currently deployed: ${image:-nothing}"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy the image of this commit
+        run: |
+          image="${IMAGE}:sha-${GITHUB_SHA::7}"
+          sed -i "s|image: .*flower-classifier:.*|image: ${image}|" deploy/aci.yaml
+          grep "image:" deploy/aci.yaml
+          az container create --resource-group "$RESOURCE_GROUP" --file deploy/aci.yaml --output none
+
+      - name: Check the live app
+        run: |
+          # Wait until the new version answers (pulling the image + loading TensorFlow takes minutes).
+          for i in $(seq 1 60); do
+            version=$(curl -sf "$APP_URL/health" | python -c "import json, sys; print(json.load(sys.stdin)['model_version'])" || true)
+            echo "attempt $i: live version = ${version:-not answering}"
+            [ "$version" = "$GITHUB_SHA" ] && break
+            sleep 10
+          done
+          [ "$version" = "$GITHUB_SHA" ]
+          curl -sf -F "file=@tests/assets/sample_flower.jpg;type=image/jpeg" "$APP_URL/api/v1/predict"
+          echo
+          echo "Deployed $GITHUB_SHA to $APP_URL" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Roll back to the previous image
+        if: failure() && steps.previous.outputs.image != ''
+        env:
+          PREVIOUS: ${{ steps.previous.outputs.image }}
+        run: |
+          echo "::warning::Deployment failed, rolling back to $PREVIOUS"
+          sed -i "s|image: .*flower-classifier:.*|image: ${PREVIOUS}|" deploy/aci.yaml
+          az container create --resource-group "$RESOURCE_GROUP" --file deploy/aci.yaml --output none

@@ -35,6 +35,7 @@ flower-mlops/
 │   ├── workflows/ci-cd.yml  # lint, tests + coverage, build + smoke test + push image
 │   ├── workflows/model-report.yml  # parameter and metric changes on pull requests
 │   └── dependabot.yml       # weekly dependency updates
+├── deploy/aci.yaml          # Azure Container Instances deployment (health probes)
 ├── Dockerfile               # web app image (multi-stage, non-root, health check)
 ├── .dockerignore            # only code, web config and model go into the build
 ├── dvc.yaml                 # data pipeline
@@ -174,6 +175,7 @@ docker push <dockerhub-user>/flower-classifier:latest
 | **lint** | `ruff check`: PEP 8, import order, naming, docstrings; problems are shown inline on the commit |
 | **test** | the full pytest suite; **fails below 75% coverage**; coverage table on the run's summary page, coverage and test reports as artifacts |
 | **docker** (main only, after lint + test) | `dvc pull` of the model from Azure → build the image → **smoke test** the running container (`/health`, upload page, a real prediction, correct model version) → push to Docker Hub as `latest` and `sha-<commit>` |
+| **deploy** (after docker) | deploys `sha-<commit>` to Azure Container Instances, waits until the live app reports the new version and answers a prediction; **rolls back** to the previous image if it doesn't |
 
 A broken image is never pushed: the push only happens after the container has answered a real prediction. The `sha-<commit>` tag keeps every released image, so a bad release can be rolled back by deploying the previous tag.
 
@@ -182,7 +184,25 @@ Extra workflows:
 - **Model report** (`model-report.yml`): on pull requests that touch the config or the model, the summary page shows `dvc params diff` and `dvc metrics diff` against main, so a reviewer sees how hyperparameters and test accuracy changed before merging.
 - **Dependabot** (`dependabot.yml`): weekly pull requests for outdated Python packages, the Docker base image and GitHub Actions; each one is tested by CI before it can be merged.
 
-Repository secrets: `DOCKERHUB_TOKEN` (Docker Hub access token, read & write) and `AZURE_STORAGE_SAS_TOKEN` (read/list SAS for the DVC container).
+Repository secrets: `DOCKERHUB_TOKEN` (Docker Hub access token, read & write), `AZURE_STORAGE_SAS_TOKEN` (read/list SAS for the DVC container) and `AZURE_CREDENTIALS` (service principal limited to the `flower-mlops-rg` resource group).
+
+## Deployment (Azure)
+
+The app runs in **Azure Container Instances** (Germany West Central):
+**http://flower-classifier-fd.germanywestcentral.azurecontainer.io:8000**
+
+`deploy/aci.yaml` defines the container: the Docker Hub image, 1 CPU / 2 GB, a public DNS name, and two health probes on `/health`: a readiness probe (no traffic before the model is loaded) and a liveness probe (Azure restarts the container when the app stops answering).
+
+Every push to main is deployed automatically by the **deploy** job. Deploys use the immutable `sha-<commit>` tag, never `latest`, so the running version is always known (`/health` shows it) and any earlier commit can be redeployed. Manual deploy, status and logs:
+
+```powershell
+az container create --resource-group flower-mlops-rg --file deploy/aci.yaml
+az container show -g flower-mlops-rg -n flower-classifier --query "{state:instanceView.state, url:ipAddress.fqdn}" -o table
+az container logs -g flower-mlops-rg -n flower-classifier
+az container stop -g flower-mlops-rg -n flower-classifier     # stop paying when it is not needed
+```
+
+Azure resources (resource group `flower-mlops-rg`): storage account `flowermlopsfd` (DVC remote, container `dvc`) and container group `flower-classifier`. The Azure for Students subscription only allows a few regions; Germany West Central is the closest to Antwerp.
 
 ## Tests
 

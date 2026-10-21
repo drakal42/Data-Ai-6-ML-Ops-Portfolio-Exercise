@@ -1,0 +1,44 @@
+# Azure Container Instances deployment of the web app.
+#
+#   az container create --resource-group flower-mlops-rg --file deploy/aci.yaml
+#
+# The app is then at http://flower-classifier-fd.germanywestcentral.azurecontainer.io:8000
+# Running the same command again with another image tag updates the running container
+# (that is what the deploy job in .github/workflows/ci-cd.yml does).
+
+apiVersion: '2021-10-01'
+location: germanywestcentral          # one of the regions allowed by the Azure for Students policy
+name: flower-classifier
+type: Microsoft.ContainerInstance/containerGroups
+properties:
+  osType: Linux
+  restartPolicy: Always               # restart the container when it crashes or fails the liveness probe
+  ipAddress:
+    type: Public
+    dnsNameLabel: flower-classifier-fd
+    ports:
+      - protocol: TCP
+        port: 8000
+  containers:
+    - name: web
+      properties:
+        image: docker.io/fdrakalski/flower-classifier:latest
+        ports:
+          - port: 8000
+        resources:
+          requests:
+            cpu: 1
+            memoryInGB: 2               # TensorFlow + MobileNetV2 need about 1 GB
+        readinessProbe:                 # no traffic until the model is loaded
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 20
+          periodSeconds: 10
+        livenessProbe:                  # restart when the app stops answering
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 90
+          periodSeconds: 30
+          failureThreshold: 3
