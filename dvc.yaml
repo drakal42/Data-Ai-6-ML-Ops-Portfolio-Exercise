@@ -36,3 +36,46 @@ stages:
           - augmentation
     outs:
       - data/train_augmented
+
+  features:
+    cmd: python -m flower_classifier.features
+    deps:
+      - data/train_augmented
+      - data/split/val
+      - data/split/test
+      - src/flower_classifier/features.py
+      - src/flower_classifier/model.py
+    params:
+      - conf/config.yaml:
+          - seed
+      - conf/data/flowers.yaml:
+          - image_size
+      - conf/features/mobilenetv2.yaml:
+          - backbone
+          - weights
+          - pooling
+          - preprocess
+    outs:
+      - data/features
+
+  # Tuning (python -m flower_classifier.tune) is exploratory and not a pipeline stage:
+  # it writes conf/model/tuned.yaml, which this stage depends on.
+  train:
+    cmd: python -m flower_classifier.train model=tuned
+    deps:
+      - data/features
+      - conf/model/tuned.yaml
+      - src/flower_classifier/train.py
+      - src/flower_classifier/model.py
+      - src/flower_classifier/evaluate.py
+    params:
+      - conf/train/default.yaml:
+          - max_epochs
+          - early_stopping_patience
+    outs:
+      - models/flower_model.keras
+      - models/class_names.json
+      - models/plots
+    metrics:
+      - models/metrics.json:
+          cache: false

@@ -1,0 +1,9 @@
+max_epochs: 50
+early_stopping_patience: 5        # stop when val_loss has not improved for 5 epochs; keep the best weights
+min_test_accuracy: 0.80           # quality gate: training fails below this test accuracy
+
+model_dir: models
+model_path: ${train.model_dir}/flower_model.keras      # backbone + head, takes raw 0-255 RGB images
+class_names_path: ${train.model_dir}/class_names.json
+metrics_path: ${train.model_dir}/metrics.json          # read by `dvc metrics show`
+plots_dir: ${train.model_dir}/plots

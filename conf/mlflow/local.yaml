@@ -1,0 +1,4 @@
+# Locally running MLflow server:  mlflow server --backend-store-uri sqlite:///mlflow.db --port 5000
+tracking_uri: ${oc.env:MLFLOW_TRACKING_URI,http://127.0.0.1:5000}
+experiment_name: flower-classifier
+registered_model_name: flower-classifier

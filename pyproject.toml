@@ -17,6 +17,10 @@ where = ["src"]
 pythonpath = ["src", "."]
 testpaths = ["tests"]
 addopts = "--cov=src/flower_classifier --cov-report=term-missing"
+filterwarnings = [
+    "ignore::DeprecationWarning",                         # noise from TensorFlow/Keras internals
+    "ignore::optuna.exceptions.ExperimentalWarning",      # Optuna's matplotlib plots
+]
 
 [tool.coverage.run]
 omit = ["*/__main__.py"]

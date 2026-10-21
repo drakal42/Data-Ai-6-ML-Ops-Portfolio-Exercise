@@ -74,3 +74,95 @@ stages:
       md5: 83ce16404d00c40035684a8e78db2c3b.dir
       size: 174843133
       nfiles: 10272
+  features:
+    cmd: python -m flower_classifier.features
+    deps:
+    - path: data/split/test
+      hash: md5
+      md5: 6ef4a87a03bad431499535c09968642e.dir
+      size: 34104083
+      nfiles: 551
+    - path: data/split/val
+      hash: md5
+      md5: fa8c1e50dec799bd4ff64191983c350d.dir
+      size: 36729948
+      nfiles: 551
+    - path: data/train_augmented
+      hash: md5
+      md5: 83ce16404d00c40035684a8e78db2c3b.dir
+      size: 174843133
+      nfiles: 10272
+    - path: src/flower_classifier/features.py
+      hash: md5
+      md5: cde06d8c31faecffd5f78a66d8495ec3
+      size: 4142
+    - path: src/flower_classifier/model.py
+      hash: md5
+      md5: ac771afb92af5d57246fffb3e0a6adc2
+      size: 3428
+    params:
+      conf/config.yaml:
+        seed: 42
+      conf/data/flowers.yaml:
+        image_size:
+        - 180
+        - 180
+      conf/features/mobilenetv2.yaml:
+        backbone: MobileNetV2
+        pooling: avg
+        preprocess:
+          scale: 0.00784313725490196
+          offset: -1.0
+        weights: imagenet
+    outs:
+    - path: data/features
+      hash: md5
+      md5: 65fd773cd2f88b3fa7f64473e5953d25.dir
+      size: 40840244
+      nfiles: 4
+  train:
+    cmd: python -m flower_classifier.train model=tuned
+    deps:
+    - path: conf/model/tuned.yaml
+      hash: md5
+      md5: 343c64c724ad1ba805da14dd5d3e6572
+      size: 250
+    - path: data/features
+      hash: md5
+      md5: 65fd773cd2f88b3fa7f64473e5953d25.dir
+      size: 40840244
+      nfiles: 4
+    - path: src/flower_classifier/evaluate.py
+      hash: md5
+      md5: 4d5e4bbb1e28a744ad690d9dd533e1ad
+      size: 3478
+    - path: src/flower_classifier/model.py
+      hash: md5
+      md5: ac771afb92af5d57246fffb3e0a6adc2
+      size: 3428
+    - path: src/flower_classifier/train.py
+      hash: md5
+      md5: 15f8f4ed715219bd4d85c5e866d9b194
+      size: 5928
+    params:
+      conf/train/default.yaml:
+        early_stopping_patience: 5
+        max_epochs: 50
+    outs:
+    - path: models/class_names.json
+      hash: md5
+      md5: 8f3fc9407e0bb2d06fe93ac1f79ddfdb
+      size: 55
+    - path: models/flower_model.keras
+      hash: md5
+      md5: 83f2eec6f6e8f0e8a3b5d8c57f1ddb2a
+      size: 13595036
+    - path: models/metrics.json
+      hash: md5
+      md5: 3c9279ab8022ca8e889f86e4c7009a6d
+      size: 551
+    - path: models/plots
+      hash: md5
+      md5: 4adbd2a0dc120a90417abe494e4865c5.dir
+      size: 83863
+      nfiles: 2

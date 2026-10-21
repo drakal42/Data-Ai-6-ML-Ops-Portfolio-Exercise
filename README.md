@@ -10,11 +10,22 @@ Applied Computer Science, Data & AI 6 · MLOps portfolio exercise. Based on the 
 ```
 flower-mlops/
 ├── conf/                    # Hydra configuration (all paths and parameters)
-│   ├── config.yaml
-│   └── data/flowers.yaml
+│   ├── config.yaml          # defaults list + seed
+│   ├── data/flowers.yaml    # paths, split fractions, augmentation
+│   ├── features/            # frozen MobileNetV2 backbone
+│   ├── model/               # head hyperparameters (head.yaml = defaults, tuned.yaml = Optuna's best)
+│   ├── train/               # epochs, early stopping, quality gate, output paths
+│   ├── tune/optuna.yaml     # number of trials, pruner, search space
+│   └── mlflow/local.yaml    # tracking server, experiment, registered model name
 ├── src/flower_classifier/
 │   ├── data.py              # download, leak-free split, augmentation
-│   └── prepare.py           # entry point for the data stages
+│   ├── prepare.py           # entry point for the data stages
+│   ├── model.py             # feature extractor, classification head, final model
+│   ├── features.py          # DVC stage: backbone features, computed once
+│   ├── tune.py              # Optuna study (each trial = nested MLflow run)
+│   ├── train.py             # DVC stage: final training, test evaluation, MLflow logging
+│   ├── evaluate.py          # metrics, confusion matrix, training curves
+│   └── tracking.py          # MLflow setup, git commit + data version tags
 ├── tests/                   # pytest
 ├── dvc.yaml                 # data pipeline
 ├── pyproject.toml           # project metadata + tool settings
@@ -33,7 +44,7 @@ pip install -e .                # makes the flower_classifier package importable
 ## Data pipeline (DVC)
 
 ```bash
-dvc repro            # download -> split -> augment, only reruns what changed
+dvc repro            # download -> split -> augment -> features -> train, only reruns what changed
 dvc push             # store the data in the DVC remote
 ```
 
@@ -42,13 +53,53 @@ dvc push             # store the data in the DVC remote
 | download | downloads the TensorFlow flower photos (3,670 photos, 5 classes) | `data/raw/flower_photos` |
 | split | stratified split of the **original** photos: 70% train, 15% validation, 15% test | `data/split/{train,val,test}` |
 | augment | writes every training photo + 3 augmented copies (flip, rotation, zoom, crop, brightness, contrast) | `data/train_augmented` |
+| features | runs every image once through the frozen MobileNetV2 backbone (1280 features per image) | `data/features/*.npz` |
+| train | trains the head with `conf/model/tuned.yaml`, evaluates on the test set, logs to MLflow | `models/flower_model.keras`, `models/metrics.json`, `models/plots` |
 
 **Why the split comes first.** The starter code augmented the whole dataset and only then split it 80/20, so augmented copies of the same photo ended up in both training and validation. That leaks information and makes the validation score too optimistic. Here only the training split is augmented, and validation and test contain untouched photos the model has never seen in any form.
 
 All parameters are in `conf/data/flowers.yaml` and can be overridden, e.g. `python -m flower_classifier.prepare stage=augment data.augmentation.copies_per_image=2`.
 
+## Model, tuning and experiment tracking
+
+**Model.** MobileNetV2 pre-trained on ImageNet, frozen, with a small trainable head (dropout → dense + L2 → dropout → softmax). The saved `models/flower_model.keras` contains everything, including the preprocessing (scaling to [-1, 1]), so it takes a raw RGB image of 180×180 with values 0–255.
+
+**Why precomputed features.** The backbone is frozen and the augmentation already happened on disk, so the backbone's output for each image never changes. The `features` stage computes it once; training the head on those features takes seconds per epoch on a CPU, which makes a real hyperparameter search feasible on a laptop. After training, backbone and head are joined into one model.
+
+**Correct evaluation.** Hyperparameters are chosen on the validation set only. The test set is used once, at the end of `train`, and the run fails if test accuracy is below `train.min_test_accuracy` (0.80).
+
+Start the MLflow server first (separate terminal, from the project folder):
+
+```bash
+mlflow server --backend-store-uri sqlite:///mlflow.db --port 5000
+```
+
+Then:
+
+```bash
+dvc repro features                     # data stages + backbone features
+python -m flower_classifier.tune       # Optuna: 30 trials -> conf/model/tuned.yaml
+dvc repro                              # trains the final model with the tuned hyperparameters
+dvc metrics show                       # test accuracy, macro F1, ...
+```
+
+**Tuning (Optuna).** TPE sampler (seeded) with a median pruner that stops trials that are clearly worse than earlier ones after a few epochs. The search space (learning rate, dense units, dropout, L2, batch size) is in `conf/tune/optuna.yaml`, e.g. `python -m flower_classifier.tune tune.n_trials=50`. Tuning is deliberately not a DVC stage: it's an exploratory step, and its result (`conf/model/tuned.yaml`) is committed to Git and is a dependency of `train`.
+
+**What MLflow records** (http://127.0.0.1:5000, experiment `flower-classifier`):
+
+| Run | Logged |
+|---|---|
+| `optuna-study` | number of trials, best value and parameters, optimisation history and parameter importance plots |
+| `trial-N` (nested) | the trial's hyperparameters, validation accuracy and loss, pruned/complete |
+| `train` | all parameters, per-epoch loss/accuracy curves, test accuracy, top-2 accuracy, macro precision/recall/F1, F1 per class, confusion matrix, training curves, the model (registered as `flower-classifier`) |
+
+Every run is tagged with the Git commit and the DVC hashes of the data it used, so each result can be traced back to its exact code and data. The tracking URI can be changed with the `MLFLOW_TRACKING_URI` environment variable.
+
 ## Tests
 
 ```bash
-pytest
+pytest               # tests + coverage report
+ruff check .         # PEP 8, import order, docstrings
 ```
+
+The tests build a tiny synthetic dataset, so they need no download, no ImageNet weights and no MLflow server (they use a temporary sqlite store). They run the whole pipeline end to end: split, augment, features, tuning, training, model registration and the quality gate.

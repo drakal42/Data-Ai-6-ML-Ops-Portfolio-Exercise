@@ -1,0 +1,10 @@
+# Frozen pretrained backbone: its output for every image is computed ONCE (DVC stage "features").
+# Possible because the backbone is frozen and the augmentation already happened on disk.
+backbone: MobileNetV2         # any keras.applications model name
+weights: imagenet             # null = random weights (only used in tests)
+pooling: avg                  # global average pooling -> one 1280-dim vector per image
+preprocess:                   # MobileNetV2 expects pixels in [-1, 1]: x / 127.5 - 1
+  scale: 0.00784313725490196
+  offset: -1.0
+batch_size: 64
+output_dir: data/features     # train.npz, val.npz, test.npz + class_names.json

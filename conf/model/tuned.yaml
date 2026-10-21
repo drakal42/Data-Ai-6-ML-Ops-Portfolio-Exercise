@@ -1,0 +1,6 @@
+# Best hyperparameters found by `python -m flower_classifier.tune` (best val_accuracy = 0.8893 on the validation set).
+dense_units: 256
+dropout: 0.40420939531328126
+l2: 1.2589550939886045e-06
+learning_rate: 0.0014533589967374034
+batch_size: 32

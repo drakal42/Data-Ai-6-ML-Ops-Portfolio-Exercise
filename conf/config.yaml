@@ -1,7 +1,12 @@
 # Main Hydra configuration. Every path and parameter lives in conf/, nothing is hard-coded.
-# Override on the command line, e.g.:  python -m flower_classifier.prepare data.augmentation.copies_per_image=2
+# Override on the command line, e.g.:  python -m flower_classifier.train model=tuned train.max_epochs=20
 defaults:
   - data: flowers
+  - features: mobilenetv2
+  - model: head
+  - train: default
+  - tune: optuna
+  - mlflow: local
   - _self_
 
 seed: 42
