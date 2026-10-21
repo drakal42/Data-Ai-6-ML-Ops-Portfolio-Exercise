@@ -1,0 +1,9 @@
+# Send only what the image needs to the Docker build (not the data, venv, MLflow store, ...).
+*
+!requirements-web.txt
+!conf/web/
+!src/flower_classifier/
+!models/flower_model.keras
+!models/class_names.json
+!models/metrics.json
+**/__pycache__

@@ -31,6 +31,8 @@ flower-mlops/
 │   ├── flower_web.py        # FastAPI app
 │   └── static/index.html    # upload page
 ├── tests/                   # pytest
+├── Dockerfile               # web app image (multi-stage, non-root, health check)
+├── .dockerignore            # only code, web config and model go into the build
 ├── dvc.yaml                 # data pipeline
 ├── pyproject.toml           # project metadata + tool settings
 ├── requirements.txt         # everything (training, tooling, tests)
@@ -128,6 +130,27 @@ curl -F "file=@rose.jpg;type=image/jpeg" http://127.0.0.1:8000/api/v1/predict
 - **Reliable deployments.** The model is loaded once at startup; if it is missing or does not match the class names, the app refuses to start instead of failing on the first request. `/health` is used by the container health check, and every prediction reports the model version.
 - **Versioned API** (`/api/v1/...`), so a future incompatible API can live next to the current one.
 - **Input validation.** Non-images → 415, unreadable images → 400, uploads above 10 MB → 413.
+
+## Docker
+
+The image contains only the web app, its dependencies (`requirements-web.txt`, with `tensorflow-cpu`) and the trained model from `models/`, so run `dvc repro` or `dvc pull` before building.
+
+```powershell
+docker build -t <dockerhub-user>/flower-classifier:latest --build-arg MODEL_VERSION=$(git rev-parse --short HEAD) .
+docker run --rm -p 8000:8000 <dockerhub-user>/flower-classifier:latest
+```
+
+Open http://localhost:8000. Pushing to Docker Hub:
+
+```powershell
+docker login
+docker push <dockerhub-user>/flower-classifier:latest
+```
+
+- **Multi-stage build.** Dependencies are installed in a build stage; the final image only gets the finished virtual environment, the code, the web config and the model. The dependency layer is cached, so a code-only change rebuilds in seconds.
+- **Self-contained and traceable.** One image = one code version + one model version. `MODEL_VERSION` (the git commit) is shown by `/health`, `/api/v1/model` and every prediction, and stored as an image label.
+- **Safe defaults.** Runs as an unprivileged user, and a `HEALTHCHECK` on `/health` marks the container unhealthy when the app stops answering.
+- **Configurable at run time.** Any setting from `conf/web/default.yaml` can be overridden with `-e`, e.g. `docker run -e MAX_UPLOAD_MB=5 ...`, or a different model mounted with `-v` + `-e MODEL_PATH=...`.
 
 ## Tests
 
