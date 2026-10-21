@@ -18,14 +18,21 @@ mlruns/
 mlartifacts/
 mlflow.db
 
-# Data and models are versioned by DVC, not by Git (DVC adds its own entries too)
-/data/raw
-/data/split
-/data/train_augmented
-/models
+# Data and models are versioned by DVC, not by Git: DVC writes data/.gitignore and models/.gitignore.
+# models/metrics.json is the exception: it is small and tracked by Git, so metrics can be compared
+# between commits (`dvc metrics diff`).
 
 # IDE / OS
 .idea/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Data and models are versioned by DVC, not by Git.
+# models/metrics.json is the exception: it is small and tracked by Git, so metrics can be compared
+# between commits (`dvc metrics diff`).
+/data/raw
+/data/split
+/data/train_augmented
+/models/*
+!/models/metrics.json

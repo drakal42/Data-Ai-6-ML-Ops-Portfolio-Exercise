@@ -31,6 +31,10 @@ flower-mlops/
 │   ├── flower_web.py        # FastAPI app
 │   └── static/index.html    # upload page
 ├── tests/                   # pytest
+├── .github/
+│   ├── workflows/ci-cd.yml  # lint, tests + coverage, build + smoke test + push image
+│   ├── workflows/model-report.yml  # parameter and metric changes on pull requests
+│   └── dependabot.yml       # weekly dependency updates
 ├── Dockerfile               # web app image (multi-stage, non-root, health check)
 ├── .dockerignore            # only code, web config and model go into the build
 ├── dvc.yaml                 # data pipeline
@@ -52,8 +56,17 @@ pip install -e .                # makes the flower_classifier package importable
 
 ```bash
 dvc repro            # download -> split -> augment -> features -> train, only reruns what changed
-dvc push             # store the data in the DVC remote
+dvc push             # store data, features and model in the DVC remote (Azure Blob Storage)
+dvc pull             # get them on another machine
 ```
+
+The DVC remote is a private container in an Azure Storage account. The URL and account name are in `.dvc/config` (in Git); the credentials are only in the git-ignored `.dvc/config.local`:
+
+```powershell
+dvc remote modify --local azure account_key <key>      # your machine: read + write
+```
+
+GitHub Actions uses a separate SAS token that can only read and list, so CI cannot change or delete data.
 
 | Stage | What it does | Output |
 |---|---|---|
@@ -151,6 +164,25 @@ docker push <dockerhub-user>/flower-classifier:latest
 - **Self-contained and traceable.** One image = one code version + one model version. `MODEL_VERSION` (the git commit) is shown by `/health`, `/api/v1/model` and every prediction, and stored as an image label.
 - **Safe defaults.** Runs as an unprivileged user, and a `HEALTHCHECK` on `/health` marks the container unhealthy when the app stops answering.
 - **Configurable at run time.** Any setting from `conf/web/default.yaml` can be overridden with `-e`, e.g. `docker run -e MAX_UPLOAD_MB=5 ...`, or a different model mounted with `-v` + `-e MODEL_PATH=...`.
+
+## CI/CD (GitHub Actions)
+
+`.github/workflows/ci-cd.yml` runs on every push and pull request:
+
+| Job | What it does |
+|---|---|
+| **lint** | `ruff check`: PEP 8, import order, naming, docstrings; problems are shown inline on the commit |
+| **test** | the full pytest suite; **fails below 75% coverage**; coverage table on the run's summary page, coverage and test reports as artifacts |
+| **docker** (main only, after lint + test) | `dvc pull` of the model from Azure → build the image → **smoke test** the running container (`/health`, upload page, a real prediction, correct model version) → push to Docker Hub as `latest` and `sha-<commit>` |
+
+A broken image is never pushed: the push only happens after the container has answered a real prediction. The `sha-<commit>` tag keeps every released image, so a bad release can be rolled back by deploying the previous tag.
+
+Extra workflows:
+
+- **Model report** (`model-report.yml`): on pull requests that touch the config or the model, the summary page shows `dvc params diff` and `dvc metrics diff` against main, so a reviewer sees how hyperparameters and test accuracy changed before merging.
+- **Dependabot** (`dependabot.yml`): weekly pull requests for outdated Python packages, the Docker base image and GitHub Actions; each one is tested by CI before it can be merged.
+
+Repository secrets: `DOCKERHUB_TOKEN` (Docker Hub access token, read & write) and `AZURE_STORAGE_SAS_TOKEN` (read/list SAS for the DVC container).
 
 ## Tests
 

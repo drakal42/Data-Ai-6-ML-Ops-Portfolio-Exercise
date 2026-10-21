@@ -1,4 +1,7 @@
 [core]
-    remote = localstore
+    remote = azure
 ['remote "localstore"']
     url = C:\dvc-storage\flower-mlops
+['remote "azure"']
+    url = azure://dvc
+    account_name = flowermlopsfd

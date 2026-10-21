@@ -1,0 +1,37 @@
+# On pull requests that change the model or its configuration, show what changed compared to
+# main: hyperparameters/config (`dvc params diff`) and test metrics (`dvc metrics diff`).
+# The report appears on the workflow run's summary page.
+
+name: Model report
+
+on:
+  pull_request:
+    paths:
+      - conf/**
+      - dvc.yaml
+      - dvc.lock
+      - models/metrics.json
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0              # full history, so main can be compared
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install dvc==3.67.1
+      - name: Compare with main
+        run: |
+          {
+            echo "## Parameter changes vs main"
+            dvc params diff origin/${{ github.base_ref }} --md || true
+            echo
+            echo "## Test metrics vs main"
+            dvc metrics diff origin/${{ github.base_ref }} --md || true
+          } >> "$GITHUB_STEP_SUMMARY"
