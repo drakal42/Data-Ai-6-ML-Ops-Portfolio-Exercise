@@ -25,4 +25,4 @@ python-multipart==0.0.32      # needed by FastAPI for file uploads
 pytest==9.1.1
 pytest-cov==7.1.0
 httpx==0.28.1                 # FastAPI's TestClient
-ruff==0.17.1
+ruff==0.17.3
