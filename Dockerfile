@@ -7,7 +7,7 @@
 # image is self-contained: one image = one code version + one model version.
 
 # ---- build stage: install the dependencies in a virtual environment ----------------------------
-FROM python:3.13-slim AS build
+FROM python:3.15-slim AS build
 
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN python -m venv /opt/venv
@@ -18,7 +18,7 @@ COPY requirements-web.txt .
 RUN pip install -r requirements-web.txt
 
 # ---- runtime stage: only the venv, the code and the model ---------------------------------------
-FROM python:3.13-slim
+FROM python:3.15-slim
 
 ARG MODEL_VERSION=local
 LABEL org.opencontainers.image.title="flower-classifier" \
