@@ -2,7 +2,7 @@
 # tensorflow-cpu has no CUDA libraries, so the image is much smaller than with `tensorflow`.
 tensorflow-cpu==2.21.0
 numpy==2.5.4
-omegaconf==2.3.1
+omegaconf==2.4.0
 fastapi==0.156.8
 uvicorn[standard]==0.54.0
 python-multipart==0.0.32
